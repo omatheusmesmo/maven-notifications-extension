@@ -5,9 +5,10 @@ import java.util.List;
 import java.util.Optional;
 
 public record BuildSummary(
+        String project,
         Outcome outcome,
         Duration duration,
-        boolean slow,
+        Optional<Duration> exceededThreshold,
         int moduleCount,
         int failedModuleCount,
         List<ModuleFailure> failures,
@@ -18,5 +19,16 @@ public record BuildSummary(
     public BuildSummary {
         failures = List.copyOf(failures);
         recentMojos = List.copyOf(recentMojos);
+    }
+
+    public boolean slow() {
+        return exceededThreshold.isPresent();
+    }
+
+    public NotificationKind kind() {
+        if (outcome == Outcome.FAILURE) {
+            return NotificationKind.FAILURE;
+        }
+        return slow() ? NotificationKind.SLOW : NotificationKind.SUCCESS;
     }
 }

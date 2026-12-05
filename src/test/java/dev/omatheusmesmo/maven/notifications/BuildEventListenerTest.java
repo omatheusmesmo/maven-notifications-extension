@@ -69,6 +69,23 @@ class BuildEventListenerTest {
     }
 
     @Test
+    void summaryIsNamedAfterTheTopLevelProject() {
+        BuildEventListener listener = listener(null);
+
+        listener.sessionStarted(event(new DefaultMavenExecutionResult()));
+        listener.complete(false);
+
+        assertEquals("core", published.get(0).project());
+    }
+
+    @Test
+    void summaryKeepsTheDirectoryNameWhenNoProjectWasRead() {
+        listener(null).complete(true);
+
+        assertEquals("directory", published.get(0).project());
+    }
+
+    @Test
     void recordingProblemsNeverReachTheBuild() {
         BuildEventListener listener = listener(null);
         ExecutionEvent empty = (ExecutionEvent) Proxy.newProxyInstance(
@@ -84,7 +101,7 @@ class BuildEventListenerTest {
     }
 
     private BuildEventListener listener(ExecutionListener existing) {
-        return new BuildEventListener(existing, new EventAggregator(System::nanoTime, Optional.empty()), published::add);
+        return new BuildEventListener(existing, new EventAggregator(System::nanoTime, Optional.empty(), "directory"), published::add);
     }
 
     @SuppressWarnings("deprecation")
@@ -94,6 +111,7 @@ class BuildEventListenerTest {
         project.setGroupId("g");
         project.setArtifactId("core");
         session.setProjects(List.of(project));
+        session.setCurrentProject(project);
         Plugin plugin = new Plugin();
         plugin.setArtifactId("maven-surefire-plugin");
         MojoExecution mojo = new MojoExecution(plugin, "test", "default-test");

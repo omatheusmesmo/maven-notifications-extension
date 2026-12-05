@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 class NotificationDispatcherTest {
 
-    private static final Notification NOTIFICATION = new Notification(Outcome.SUCCESS, "title", "body");
+    private static final Notification NOTIFICATION = new Notification(NotificationKind.SUCCESS, "title", "body");
 
     @Test
     void deliversOnADaemonThread() {

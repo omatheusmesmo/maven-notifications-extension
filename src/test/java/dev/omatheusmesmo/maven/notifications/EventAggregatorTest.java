@@ -109,7 +109,7 @@ class EventAggregatorTest {
     }
 
     private EventAggregator aggregator(Optional<Duration> threshold) {
-        return new EventAggregator(now::get, threshold);
+        return new EventAggregator(now::get, threshold, "shop");
     }
 
     private void build(EventAggregator aggregator, String name, int seconds) {

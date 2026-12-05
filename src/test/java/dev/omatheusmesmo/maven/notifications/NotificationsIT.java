@@ -91,6 +91,27 @@ class NotificationsIT {
     }
 
     @Test
+    void capableDaemonPlaysTheSoundNatively() throws Exception {
+        fixture.project();
+        fixture.daemonCapabilities("'body', 'sound'");
+
+        fixture.build(Map.of(), "validate");
+
+        assertTrue(fixture.popups().contains("--hint=string:sound-name:complete"), fixture.toolCalls());
+        assertTrue(!fixture.toolCalls().contains("canberra-gtk-play"), fixture.toolCalls());
+    }
+
+    @Test
+    void bundledSoundIsPlayedWhenTheSystemHasNone() throws Exception {
+        fixture.project();
+        fixture.removeSystemSounds();
+
+        fixture.build(Map.of(), "validate");
+
+        assertTrue(fixture.awaitToolCall("maven-notifications-extension/success.wav"), fixture.toolCalls());
+    }
+
+    @Test
     void agentSuccessIsCompletelyQuiet() throws Exception {
         fixture.project();
 

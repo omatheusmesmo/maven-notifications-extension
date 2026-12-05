@@ -31,6 +31,13 @@ class ProcessCommandRunnerTest {
     }
 
     @Test
+    void queryReturnsTheOutputOnlyOfASuccessfulCommand() {
+        assertEquals("ready\n", runner.query(List.of("echo", "ready")).orElseThrow());
+        assertTrue(runner.query(List.of("false")).isEmpty());
+        assertTrue(runner.query(List.of("no-such-notification-tool")).isEmpty());
+    }
+
+    @Test
     void killsACommandThatExceedsTheTimeout() {
         ProcessCommandRunner impatient = new ProcessCommandRunner(Duration.ofMillis(100));
 

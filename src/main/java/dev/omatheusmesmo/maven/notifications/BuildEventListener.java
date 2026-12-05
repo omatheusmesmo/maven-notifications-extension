@@ -1,0 +1,162 @@
+package dev.omatheusmesmo.maven.notifications;
+
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+import org.apache.maven.execution.AbstractExecutionListener;
+import org.apache.maven.execution.ExecutionEvent;
+import org.apache.maven.execution.ExecutionListener;
+import org.apache.maven.plugin.MojoExecution;
+import org.apache.maven.project.MavenProject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Chains in front of Maven's own listener. Every callback is forwarded first, so Maven's output is preserved, and
+ * recording only touches memory. The same class serves Maven 3 and the Maven 4 compatibility layer.
+ */
+public final class BuildEventListener implements ExecutionListener {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(BuildEventListener.class);
+    private static final Set<String> TEST_PLUGINS = Set.of("maven-surefire-plugin", "maven-failsafe-plugin");
+
+    private final ExecutionListener delegate;
+    private final EventAggregator aggregator;
+    private final Consumer<BuildSummary> onSessionEnd;
+    private final AtomicBoolean ended = new AtomicBoolean();
+
+    public BuildEventListener(
+            ExecutionListener delegate, EventAggregator aggregator, Consumer<BuildSummary> onSessionEnd) {
+        this.delegate = delegate == null ? new AbstractExecutionListener() : delegate;
+        this.aggregator = aggregator;
+        this.onSessionEnd = onSessionEnd;
+    }
+
+    @Override
+    public void projectDiscoveryStarted(ExecutionEvent event) {
+        delegate.projectDiscoveryStarted(event);
+    }
+
+    @Override
+    public void sessionStarted(ExecutionEvent event) {
+        delegate.sessionStarted(event);
+        safely(() -> aggregator.reactorSize(event.getSession().getProjects().size()));
+    }
+
+    @Override
+    public void sessionEnded(ExecutionEvent event) {
+        delegate.sessionEnded(event);
+        safely(() -> complete(event.getSession().getResult().hasExceptions()));
+    }
+
+    @Override
+    public void projectSkipped(ExecutionEvent event) {
+        delegate.projectSkipped(event);
+    }
+
+    @Override
+    public void projectStarted(ExecutionEvent event) {
+        delegate.projectStarted(event);
+        safely(() -> aggregator.moduleStarted(key(event.getProject())));
+    }
+
+    @Override
+    public void projectSucceeded(ExecutionEvent event) {
+        delegate.projectSucceeded(event);
+        safely(() -> aggregator.moduleSucceeded(key(event.getProject()), event.getProject().getArtifactId()));
+    }
+
+    @Override
+    public void projectFailed(ExecutionEvent event) {
+        delegate.projectFailed(event);
+        safely(() -> aggregator.moduleFailed(key(event.getProject()), event.getProject().getArtifactId()));
+    }
+
+    @Override
+    public void forkStarted(ExecutionEvent event) {
+        delegate.forkStarted(event);
+    }
+
+    @Override
+    public void forkSucceeded(ExecutionEvent event) {
+        delegate.forkSucceeded(event);
+    }
+
+    @Override
+    public void forkFailed(ExecutionEvent event) {
+        delegate.forkFailed(event);
+    }
+
+    @Override
+    public void mojoSkipped(ExecutionEvent event) {
+        delegate.mojoSkipped(event);
+    }
+
+    @Override
+    public void mojoStarted(ExecutionEvent event) {
+        delegate.mojoStarted(event);
+    }
+
+    @Override
+    public void mojoSucceeded(ExecutionEvent event) {
+        delegate.mojoSucceeded(event);
+        safely(() -> recordMojo(event, false));
+    }
+
+    @Override
+    public void mojoFailed(ExecutionEvent event) {
+        delegate.mojoFailed(event);
+        safely(() -> recordMojo(event, true));
+    }
+
+    @Override
+    public void forkedProjectStarted(ExecutionEvent event) {
+        delegate.forkedProjectStarted(event);
+    }
+
+    @Override
+    public void forkedProjectSucceeded(ExecutionEvent event) {
+        delegate.forkedProjectSucceeded(event);
+    }
+
+    @Override
+    public void forkedProjectFailed(ExecutionEvent event) {
+        delegate.forkedProjectFailed(event);
+    }
+
+    /** Publishes the summary once, whichever of the session end signals arrives first. */
+    public void complete(boolean sessionFailed) {
+        if (ended.compareAndSet(false, true)) {
+            onSessionEnd.accept(aggregator.summarize(sessionFailed));
+        }
+    }
+
+    private void recordMojo(ExecutionEvent event, boolean failed) {
+        MavenProject project = event.getProject();
+        MojoExecution mojo = event.getMojoExecution();
+        aggregator.mojoFinished(
+                key(project),
+                project.getArtifactId(),
+                label(mojo),
+                TEST_PLUGINS.contains(mojo.getArtifactId()),
+                failed);
+    }
+
+    private static String label(MojoExecution mojo) {
+        String plugin = mojo.getArtifactId().replaceAll("^maven-|-maven-plugin$|-plugin$", "");
+        return plugin + ":" + mojo.getGoal();
+    }
+
+    private static String key(MavenProject project) {
+        return project.getGroupId() + ":" + project.getArtifactId();
+    }
+
+    private static void safely(Runnable recording) {
+        try {
+            recording.run();
+        } catch (RuntimeException e) {
+            LOGGER.debug("Unable to record a build event", e);
+        }
+    }
+}

@@ -26,7 +26,7 @@ public final class ProcessCommandRunner implements CommandRunner {
         try {
             return await(start(builder(command, Map.of())));
         } catch (IOException e) {
-            LOGGER.debug("Unable to start {}", command.getFirst(), e);
+            LOGGER.debug("Unable to start {}", command.get(0), e);
             return CommandResult.MISSING;
         }
     }
@@ -40,7 +40,7 @@ public final class ProcessCommandRunner implements CommandRunner {
             }
             return Optional.of(new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
         } catch (IOException e) {
-            LOGGER.debug("Unable to query {}", command.getFirst(), e);
+            LOGGER.debug("Unable to query {}", command.get(0), e);
             return Optional.empty();
         }
     }
@@ -65,7 +65,7 @@ public final class ProcessCommandRunner implements CommandRunner {
             start(builder(command, environment));
             return true;
         } catch (IOException e) {
-            LOGGER.debug("Unable to start {}", command.getFirst(), e);
+            LOGGER.debug("Unable to start {}", command.get(0), e);
             return false;
         }
     }

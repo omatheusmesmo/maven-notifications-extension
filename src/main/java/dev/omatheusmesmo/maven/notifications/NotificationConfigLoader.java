@@ -100,7 +100,7 @@ public final class NotificationConfigLoader {
 
     private static Optional<Duration> parseThreshold(String value) {
         try {
-            return Optional.of(Duration.parse(value)).filter(Duration::isPositive);
+            return Optional.of(Duration.parse(value)).filter(duration -> !duration.isZero() && !duration.isNegative());
         } catch (DateTimeParseException e) {
             return Optional.empty();
         }

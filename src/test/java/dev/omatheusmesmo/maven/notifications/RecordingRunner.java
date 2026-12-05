@@ -25,7 +25,7 @@ final class RecordingRunner implements CommandRunner {
     @Override
     public CommandResult run(List<String> command) {
         ran.add(command);
-        return missing.contains(command.getFirst()) ? CommandResult.MISSING : result;
+        return missing.contains(command.get(0)) ? CommandResult.MISSING : result;
     }
 
     @Override
@@ -35,7 +35,7 @@ final class RecordingRunner implements CommandRunner {
 
     @Override
     public boolean launch(List<String> command, Map<String, String> environment) {
-        if (missing.contains(command.getFirst())) {
+        if (missing.contains(command.get(0))) {
             return false;
         }
         launched.add(command);

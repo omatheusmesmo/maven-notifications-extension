@@ -50,7 +50,7 @@ public final class AgentDetector {
             return Optional.of(UNKNOWN);
         }
         if (matches.size() == 1) {
-            return Optional.of(matches.getFirst());
+            return Optional.of(matches.get(0));
         }
 
         return detectGeneric(environment);
@@ -70,7 +70,7 @@ public final class AgentDetector {
         List<String> identified = names.stream()
                 .filter(name -> !UNKNOWN.equals(name))
                 .toList();
-        return Optional.of(identified.size() == 1 ? identified.getFirst() : UNKNOWN);
+        return Optional.of(identified.size() == 1 ? identified.get(0) : UNKNOWN);
     }
 
     private static String canonical(String value) {

@@ -62,10 +62,10 @@ class BuildEventListenerTest {
         listener.complete(true);
 
         assertEquals(1, published.size());
-        assertEquals(Outcome.FAILURE, published.getFirst().outcome());
+        assertEquals(Outcome.FAILURE, published.get(0).outcome());
         assertEquals(
                 List.of(new ModuleFailure("core", Optional.of("surefire:test"), true)),
-                published.getFirst().failures());
+                published.get(0).failures());
     }
 
     @Test

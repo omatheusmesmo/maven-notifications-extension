@@ -65,7 +65,7 @@ class DesktopNotifiersTest {
 
         linux(runner, true).send(SUCCESS);
 
-        assertEquals("paplay", runner.launched.getFirst().getFirst());
+        assertEquals("paplay", runner.launched.get(0).get(0));
         assertEquals(1, runner.launched.size());
     }
 
@@ -77,7 +77,7 @@ class DesktopNotifiersTest {
         linux(runner, true).send(SUCCESS);
 
         assertTrue(runner.launched.isEmpty());
-        assertEquals("notify-send", runner.ran.getFirst().getFirst());
+        assertEquals("notify-send", runner.ran.get(0).get(0));
     }
 
     @Test
@@ -86,9 +86,9 @@ class DesktopNotifiersTest {
 
         linux(runner, false).send(FAILURE);
 
-        List<String> command = runner.ran.getFirst();
+        List<String> command = runner.ran.get(0);
         assertTrue(command.contains("--urgency=critical"));
-        assertEquals("&lt;core&gt; &amp; api", command.getLast());
+        assertEquals("&lt;core&gt; &amp; api", Lists.last(command));
         assertTrue(runner.launched.isEmpty());
     }
 
@@ -107,9 +107,9 @@ class DesktopNotifiersTest {
         mac(loud, true).send(FAILURE);
         mac(quiet, false).send(FAILURE);
 
-        assertEquals("Basso", loud.ran.getFirst().getLast());
-        assertEquals(FAILURE.body(), quiet.ran.getFirst().getLast());
-        assertFalse(String.join(" ", quiet.ran.getFirst()).contains("sound name"));
+        assertEquals("Basso", Lists.last(loud.ran.get(0)));
+        assertEquals(FAILURE.body(), Lists.last(quiet.ran.get(0)));
+        assertFalse(String.join(" ", quiet.ran.get(0)).contains("sound name"));
     }
 
     @Test
@@ -118,11 +118,11 @@ class DesktopNotifiersTest {
 
         windows(runner, true).send(FAILURE);
 
-        String script = runner.launched.getFirst().getLast();
+        String script = Lists.last(runner.launched.get(0));
         assertFalse(script.contains(FAILURE.body()));
         assertFalse(script.contains("\""));
         assertTrue(script.contains("Notification.Reminder"));
-        assertEquals(FAILURE.body(), runner.environments.getFirst().get(WindowsNotifier.BODY_VARIABLE));
+        assertEquals(FAILURE.body(), runner.environments.get(0).get(WindowsNotifier.BODY_VARIABLE));
     }
 
     @Test
@@ -131,7 +131,7 @@ class DesktopNotifiersTest {
 
         windows(runner, false).send(SUCCESS);
 
-        assertTrue(runner.launched.getFirst().getLast().contains("silent=''true''"));
+        assertTrue(Lists.last(runner.launched.get(0)).contains("silent=''true''"));
     }
 
     @Test
@@ -151,7 +151,7 @@ class DesktopNotifiersTest {
         linux(runner, true).send(FAILURE);
 
         assertTrue(runner.launched.isEmpty());
-        assertTrue(runner.ran.getFirst().contains("--hint=string:sound-name:dialog-error"));
+        assertTrue(runner.ran.get(0).contains("--hint=string:sound-name:dialog-error"));
     }
 
     @Test
@@ -162,7 +162,7 @@ class DesktopNotifiersTest {
 
         linux(runner, true).send(SUCCESS);
 
-        assertEquals("canberra-gtk-play", runner.launched.getFirst().getFirst());
+        assertEquals("canberra-gtk-play", runner.launched.get(0).get(0));
     }
 
     @Test
@@ -184,7 +184,7 @@ class DesktopNotifiersTest {
         linux(runner, false).send(SUCCESS);
 
         assertTrue(runner.launched.isEmpty());
-        assertTrue(runner.ran.getFirst().contains("--hint=boolean:suppress-sound:true"));
+        assertTrue(runner.ran.get(0).contains("--hint=boolean:suppress-sound:true"));
     }
 
     @Test
@@ -208,12 +208,12 @@ class DesktopNotifiersTest {
 
         windows(runner, true).send(SUCCESS);
 
-        String script = runner.launched.getFirst().getLast();
+        String script = Lists.last(runner.launched.get(0));
         assertTrue(script.indexOf("ms-winsoundevent") < script.indexOf("catch"));
         assertTrue(script.contains("Media\\Windows Notify System Generic.wav"));
         assertEquals(
                 directory.resolve("cache/success.wav").toString(),
-                runner.environments.getFirst().get(WindowsNotifier.SOUND_VARIABLE));
+                runner.environments.get(0).get(WindowsNotifier.SOUND_VARIABLE));
     }
 
     private void installSystemSounds() throws IOException {

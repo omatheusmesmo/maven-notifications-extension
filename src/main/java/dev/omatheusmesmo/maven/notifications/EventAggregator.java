@@ -25,16 +25,23 @@ public final class EventAggregator {
     private final List<ModuleFailure> failures = new ArrayList<>();
     private final Deque<MojoRecord> recentMojos = new ArrayDeque<>();
 
+    private String project;
     private ModuleTiming slowestModule;
     private int reactorSize;
     private int finishedModules;
     private int failedModules;
     private long mojoCount;
 
-    public EventAggregator(LongSupplier nanoTime, Optional<Duration> slowThreshold) {
+    public EventAggregator(LongSupplier nanoTime, Optional<Duration> slowThreshold, String project) {
+        this.project = project;
         this.nanoTime = nanoTime;
         this.slowThreshold = slowThreshold;
         this.startedAt = nanoTime.getAsLong();
+    }
+
+    /** Replaces the name given at construction, once Maven has read the top level project. */
+    public synchronized void project(String name) {
+        project = name;
     }
 
     public synchronized void reactorSize(int size) {
@@ -74,9 +81,10 @@ public final class EventAggregator {
     public synchronized BuildSummary summarize(boolean sessionFailed) {
         Duration duration = elapsedSince(startedAt);
         return new BuildSummary(
+                project,
                 sessionFailed || failedModules > 0 ? Outcome.FAILURE : Outcome.SUCCESS,
                 duration,
-                slowThreshold.filter(threshold -> duration.compareTo(threshold) > 0).isPresent(),
+                slowThreshold.filter(threshold -> duration.compareTo(threshold) > 0),
                 Math.max(reactorSize, finishedModules),
                 failedModules,
                 failures,

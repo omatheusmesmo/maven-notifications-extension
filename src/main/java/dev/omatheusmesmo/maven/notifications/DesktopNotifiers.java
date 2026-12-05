@@ -19,7 +19,7 @@ public final class DesktopNotifiers {
     public static Optional<Notifier> forOperatingSystem(
             String name, CommandRunner runner, boolean sound, Map<String, String> environment, String userHome) {
         String system = name.toLowerCase(Locale.ROOT);
-        BundledSounds bundled = BundledSounds.in(environment, userHome);
+        BundledAssets bundled = BundledAssets.in(environment, userHome);
         if (system.startsWith("linux")) {
             return Optional.of(new LinuxNotifier(runner, sound, dataDirectories(environment), bundled));
         }

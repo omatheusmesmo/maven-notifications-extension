@@ -22,8 +22,9 @@ class DesktopNotifiersTest {
     @TempDir
     Path directory;
 
-    private static final Notification SUCCESS = new Notification(Outcome.SUCCESS, "Build succeeded", "3 modules");
-    private static final Notification FAILURE = new Notification(Outcome.FAILURE, "Build failed", "<core> & api");
+    private static final Notification SUCCESS = new Notification(NotificationKind.SUCCESS, "Build succeeded", "3 modules");
+    private static final Notification FAILURE = new Notification(NotificationKind.FAILURE, "Build failed", "<core> & api");
+    private static final Notification SLOW = new Notification(NotificationKind.SLOW, "Slow build", "3m 0s");
 
     @ParameterizedTest
     @CsvSource({"Linux, LinuxNotifier", "Mac OS X, MacNotifier", "Windows 11, WindowsNotifier"})
@@ -43,18 +44,20 @@ class DesktopNotifiersTest {
     }
 
     @Test
-    void linuxPlaysADifferentSoundForSuccessAndFailure() throws IOException {
+    void linuxPlaysADifferentSoundForEachResult() throws IOException {
         installSystemSounds();
         RecordingRunner runner = new RecordingRunner(CommandResult.SUCCEEDED);
         LinuxNotifier notifier = linux(runner, true);
 
         notifier.send(SUCCESS);
         notifier.send(FAILURE);
+        notifier.send(SLOW);
 
         assertEquals(
                 List.of(
                         List.of("canberra-gtk-play", "-i", "complete"),
-                        List.of("canberra-gtk-play", "-i", "dialog-error")),
+                        List.of("canberra-gtk-play", "-i", "dialog-error"),
+                        List.of("canberra-gtk-play", "-i", "dialog-warning")),
                 runner.launched);
     }
 
@@ -216,10 +219,66 @@ class DesktopNotifiersTest {
                 runner.environments.get(0).get(WindowsNotifier.SOUND_VARIABLE));
     }
 
+    @Test
+    void linuxUsesTheIconsOfTheInstalledThemes() throws IOException {
+        Path emblems = Files.createDirectories(directory.resolve("share/icons/theme/scalable/emblems"));
+        Files.createFile(emblems.resolve("emblem-success.svg"));
+        Path status = Files.createDirectories(directory.resolve("share/icons/other/status/48"));
+        Files.createFile(status.resolve("dialog-error.svg"));
+        Files.createFile(status.resolve("dialog-warning.svg"));
+        RecordingRunner runner = new RecordingRunner(CommandResult.SUCCEEDED);
+        LinuxNotifier notifier = linux(runner, false);
+
+        notifier.send(SUCCESS);
+        notifier.send(FAILURE);
+        notifier.send(SLOW);
+
+        assertTrue(runner.ran.get(0).contains("--icon=emblem-success"));
+        assertTrue(runner.ran.get(1).contains("--icon=dialog-error"));
+        assertTrue(runner.ran.get(2).contains("--icon=dialog-warning"));
+        assertTrue(runner.ran.get(2).contains("--urgency=normal"));
+    }
+
+    @Test
+    void linuxUsesADifferentBundledIconForEachResultWithoutThemes() throws IOException {
+        RecordingRunner runner = new RecordingRunner(CommandResult.SUCCEEDED);
+        LinuxNotifier notifier = linux(runner, false);
+
+        notifier.send(SUCCESS);
+        notifier.send(FAILURE);
+        notifier.send(SLOW);
+
+        List<String> names = List.of("success.png", "failure.png", "slow.png");
+        for (int index = 0; index < names.size(); index++) {
+            Path icon = directory.resolve("cache").resolve(names.get(index));
+            assertTrue(runner.ran.get(index).contains("--icon=" + icon), runner.ran.get(index).toString());
+            assertTrue(Files.size(icon) > 500);
+        }
+    }
+
+    @Test
+    void macAndWindowsGiveSlowBuildsTheirOwnSound() {
+        RecordingRunner mac = new RecordingRunner(CommandResult.SUCCEEDED);
+        RecordingRunner windows = new RecordingRunner(CommandResult.SUCCEEDED);
+
+        mac(mac, true).send(SLOW);
+        windows(windows, true).send(SLOW);
+
+        assertEquals("Funk", Lists.last(mac.ran.get(0)));
+        String script = Lists.last(windows.launched.get(0));
+        assertTrue(script.contains("Notification.IM"));
+        assertTrue(script.contains("Windows Exclamation.wav"));
+        assertTrue(script.contains("placement=''attribution''>mvn-ding<"));
+        assertEquals(
+                directory.resolve("cache/slow.wav").toString(),
+                windows.environments.get(0).get(WindowsNotifier.SOUND_VARIABLE));
+    }
+
     private void installSystemSounds() throws IOException {
         Path sounds = Files.createDirectories(directory.resolve("share/sounds/freedesktop/stereo"));
         Files.createFile(sounds.resolve("complete.oga"));
         Files.createFile(sounds.resolve("dialog-error.oga"));
+        Files.createFile(sounds.resolve("dialog-warning.oga"));
     }
 
     private LinuxNotifier linux(CommandRunner runner, boolean sound) {
@@ -234,7 +293,7 @@ class DesktopNotifiersTest {
         return new WindowsNotifier(runner, sound, bundled());
     }
 
-    private BundledSounds bundled() {
-        return new BundledSounds(directory.resolve("cache"));
+    private BundledAssets bundled() {
+        return new BundledAssets(directory.resolve("cache"));
     }
 }

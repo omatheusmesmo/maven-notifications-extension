@@ -71,6 +71,7 @@ final class MavenFixture {
         Path sounds = Files.createDirectories(share.resolve("sounds/freedesktop/stereo"));
         Files.createFile(sounds.resolve("complete.oga"));
         Files.createFile(sounds.resolve("dialog-error.oga"));
+        Files.createFile(sounds.resolve("dialog-warning.oga"));
     }
 
     void project() throws IOException {

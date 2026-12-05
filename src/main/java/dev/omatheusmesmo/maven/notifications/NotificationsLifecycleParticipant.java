@@ -58,7 +58,8 @@ public class NotificationsLifecycleParticipant extends AbstractMavenLifecyclePar
         if (plan.silent()) {
             return;
         }
-        EventAggregator aggregator = new EventAggregator(System::nanoTime, config.slowBuildThreshold());
+        EventAggregator aggregator =
+                new EventAggregator(System::nanoTime, config.slowBuildThreshold(), directoryName(request));
         listener = new BuildEventListener(
                 request.getExecutionListener(), aggregator, summary -> publish(summary, plan));
         request.setExecutionListener(listener);
@@ -66,14 +67,16 @@ public class NotificationsLifecycleParticipant extends AbstractMavenLifecyclePar
     }
 
     private static void publish(BuildSummary summary, DeliveryPlan plan) {
-        MessageFormatter formatter = new MessageFormatter();
+        String operatingSystem = System.getProperty("os.name");
+        MessageFormatter formatter =
+                MessageFormatter.forSystem(operatingSystem, System.getProperty("sun.jnu.encoding"));
         if (plan.terminal()) {
             formatter.terminalLine(summary).ifPresent(line -> LOGGER.warn("{}", line));
         }
         if (plan.desktop()) {
             DesktopNotifiers
                     .forOperatingSystem(
-                            System.getProperty("os.name"),
+                            operatingSystem,
                             new ProcessCommandRunner(NOTIFIER_TIMEOUT),
                             plan.sound(),
                             System.getenv(),
@@ -81,6 +84,11 @@ public class NotificationsLifecycleParticipant extends AbstractMavenLifecyclePar
                     .ifPresent(notifier -> new NotificationDispatcher(DELIVERY_DEADLINE)
                             .dispatch(notifier, formatter.notification(summary)));
         }
+    }
+
+    private static String directoryName(MavenExecutionRequest request) {
+        Path name = new File(request.getBaseDirectory()).getAbsoluteFile().toPath().normalize().getFileName();
+        return name == null ? "Maven" : name.toString();
     }
 
     private static Path configurationFile(MavenExecutionRequest request) {

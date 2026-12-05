@@ -21,6 +21,8 @@ public final class BuildEventListener implements ExecutionListener {
     private static final Logger LOGGER = LoggerFactory.getLogger(BuildEventListener.class);
     private static final Set<String> TEST_PLUGINS = Set.of("maven-surefire-plugin", "maven-failsafe-plugin");
 
+    private static final String STANDALONE_PROJECT = "standalone-pom";
+
     private final ExecutionListener delegate;
     private final EventAggregator aggregator;
     private final Consumer<BuildSummary> onSessionEnd;
@@ -42,6 +44,7 @@ public final class BuildEventListener implements ExecutionListener {
     public void sessionStarted(ExecutionEvent event) {
         delegate.sessionStarted(event);
         safely(() -> aggregator.reactorSize(event.getSession().getProjects().size()));
+        safely(() -> nameProject(event.getSession().getTopLevelProject()));
     }
 
     @Override
@@ -129,6 +132,13 @@ public final class BuildEventListener implements ExecutionListener {
     public void complete(boolean sessionFailed) {
         if (ended.compareAndSet(false, true)) {
             onSessionEnd.accept(aggregator.summarize(sessionFailed));
+        }
+    }
+
+    /** Goals run without a POM get Maven's placeholder project, whose name says nothing about the build. */
+    private void nameProject(MavenProject project) {
+        if (project != null && !STANDALONE_PROJECT.equals(project.getArtifactId())) {
+            aggregator.project(project.getArtifactId());
         }
     }
 

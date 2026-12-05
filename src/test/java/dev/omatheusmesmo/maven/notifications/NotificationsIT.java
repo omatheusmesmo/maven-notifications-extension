@@ -38,8 +38,27 @@ class NotificationsIT {
 
         assertEquals(0, run.exitCode(), run.output());
         assertEquals(List.of(), run.pluginLines(), run.output());
-        assertTrue(fixture.popups().contains("Maven build succeeded"), fixture.toolCalls());
+        assertTrue(fixture.popups().contains("sample"), fixture.toolCalls());
+        assertTrue(fixture.popups().contains("Build succeeded"), fixture.toolCalls());
         assertTrue(fixture.awaitToolCall("canberra-gtk-play -i complete"), fixture.toolCalls());
+    }
+
+    @Test
+    void popupTitleCarriesTheSymbolsOnAUnicodeLocale() throws Exception {
+        fixture.project();
+
+        fixture.build(Map.of("LANG", "C.UTF-8"), "validate");
+
+        assertTrue(fixture.popups().contains("\u2705 sample \u00B7 Build succeeded"), fixture.toolCalls());
+    }
+
+    @Test
+    void popupTitleStaysReadableOnALocaleWithoutThem() throws Exception {
+        fixture.project();
+
+        fixture.build(Map.of("LANG", "C", "LC_ALL", "C"), "validate");
+
+        assertTrue(fixture.popups().contains("sample - Build succeeded"), fixture.toolCalls());
     }
 
     @Test
@@ -62,6 +81,7 @@ class NotificationsIT {
 
         assertNotEquals(0, run.exitCode(), run.output());
         assertEquals(1, run.pluginLines().size(), run.output());
+        assertTrue(run.pluginLines().get(0).startsWith("[WARNING] [mvn-ding] broken: build failed"), run.output());
         assertTrue(run.pluginLines().get(0).contains("broken (compiler:compile)"), run.output());
         assertTrue(fixture.popups().contains("--urgency=critical"), fixture.toolCalls());
         assertTrue(fixture.awaitToolCall("canberra-gtk-play -i dialog-error"), fixture.toolCalls());
@@ -75,7 +95,7 @@ class NotificationsIT {
 
         assertNotEquals(0, run.exitCode(), run.output());
         assertEquals(1, run.pluginLines().size(), run.output());
-        assertTrue(fixture.popups().contains("broken (compiler:compile)"), fixture.toolCalls());
+        assertTrue(fixture.popups().contains("broken: compilation failed (compiler:compile)"), fixture.toolCalls());
         assertTrue(fixture.popups().contains("5 modules"), fixture.toolCalls());
     }
 
@@ -87,7 +107,7 @@ class NotificationsIT {
 
         assertNotEquals(0, run.exitCode(), run.output());
         assertEquals(1, run.pluginLines().size(), run.output());
-        assertTrue(fixture.popups().contains("Maven build failed"), fixture.toolCalls());
+        assertTrue(fixture.popups().contains("Build failed"), fixture.toolCalls());
     }
 
     @Test
@@ -139,7 +159,7 @@ class NotificationsIT {
 
         fixture.build(Map.of("CLAUDECODE", "1", "MVN_NOTIFICATIONS_MODE", "on"), "validate");
 
-        assertTrue(fixture.popups().contains("Maven build succeeded"), fixture.toolCalls());
+        assertTrue(fixture.popups().contains("Build succeeded"), fixture.toolCalls());
     }
 
     @Test
@@ -166,7 +186,7 @@ class NotificationsIT {
 
         assertEquals(0, run.exitCode(), run.output());
         assertEquals(1, run.pluginLines().size(), run.output());
-        assertTrue(fixture.popups().contains("was slow"), fixture.toolCalls());
+        assertTrue(fixture.popups().contains("Slow build"), fixture.toolCalls());
         assertTrue(!fixture.toolCalls().contains("canberra-gtk-play"), fixture.toolCalls());
     }
 

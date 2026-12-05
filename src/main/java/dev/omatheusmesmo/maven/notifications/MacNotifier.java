@@ -18,9 +18,9 @@ public final class MacNotifier implements Notifier {
     private final CommandRunner runner;
     private final boolean sound;
     private final Path systemSounds;
-    private final BundledSounds bundled;
+    private final BundledAssets bundled;
 
-    public MacNotifier(CommandRunner runner, boolean sound, Path systemSounds, BundledSounds bundled) {
+    public MacNotifier(CommandRunner runner, boolean sound, Path systemSounds, BundledAssets bundled) {
         this.runner = runner;
         this.sound = sound;
         this.systemSounds = systemSounds;
@@ -33,20 +33,24 @@ public final class MacNotifier implements Notifier {
         if (result != CommandResult.SUCCEEDED) {
             LOGGER.debug("osascript did not deliver the notification: {}", result);
             if (sound) {
-                playWithoutNotification(notification.outcome());
+                playWithoutNotification(notification.kind());
             }
         }
     }
 
-    private void playWithoutNotification(Outcome outcome) {
-        Optional.of(systemSounds.resolve(soundName(outcome) + ".aiff"))
+    private void playWithoutNotification(NotificationKind kind) {
+        Optional.of(systemSounds.resolve(soundName(kind) + ".aiff"))
                 .filter(Files::isRegularFile)
-                .or(() -> bundled.file(outcome))
+                .or(() -> bundled.sound(kind))
                 .ifPresent(file -> runner.launch(List.of("afplay", file.toString()), Map.of()));
     }
 
-    private static String soundName(Outcome outcome) {
-        return outcome == Outcome.SUCCESS ? "Glass" : "Basso";
+    private static String soundName(NotificationKind kind) {
+        return switch (kind) {
+            case SUCCESS -> "Glass";
+            case FAILURE -> "Basso";
+            case SLOW -> "Funk";
+        };
     }
 
     private List<String> command(Notification notification) {
@@ -59,7 +63,7 @@ public final class MacNotifier implements Notifier {
                 notification.title(),
                 notification.body()));
         if (sound) {
-            command.add(soundName(notification.outcome()));
+            command.add(soundName(notification.kind()));
         }
         return command;
     }

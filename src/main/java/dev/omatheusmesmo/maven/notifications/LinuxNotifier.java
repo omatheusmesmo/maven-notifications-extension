@@ -11,8 +11,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Sound preference: the notification daemon when it can play sounds, then the system sound theme, then the sounds
- * bundled with the extension.
+ * Sounds and icons come from the system first. Sound preference: the notification daemon when it can play sounds, then
+ * the system sound theme, then the bundled sounds. Icons come from the installed themes, then the bundled ones.
  */
 public final class LinuxNotifier implements Notifier {
 
@@ -26,28 +26,31 @@ public final class LinuxNotifier implements Notifier {
     private final CommandRunner runner;
     private final boolean sound;
     private final List<Path> dataDirectories;
-    private final BundledSounds bundled;
+    private final IconThemes icons;
+    private final BundledAssets bundled;
 
-    public LinuxNotifier(CommandRunner runner, boolean sound, List<Path> dataDirectories, BundledSounds bundled) {
+    public LinuxNotifier(CommandRunner runner, boolean sound, List<Path> dataDirectories, BundledAssets bundled) {
         this.runner = runner;
         this.sound = sound;
         this.dataDirectories = List.copyOf(dataDirectories);
+        this.icons = new IconThemes(this.dataDirectories);
         this.bundled = bundled;
     }
 
     @Override
     public void send(Notification notification) {
-        String event = notification.outcome() == Outcome.SUCCESS ? "complete" : "dialog-error";
+        NotificationKind kind = notification.kind();
+        String event = soundEvent(kind);
         boolean daemonPlays = sound && daemonPlaysSounds();
         if (sound && !daemonPlays) {
-            play(notification.outcome(), event);
+            play(kind, event);
         }
         String hint = daemonPlays ? "string:sound-name:" + event : "boolean:suppress-sound:true";
         CommandResult result = runner.run(popup(notification, hint));
         if (result != CommandResult.SUCCEEDED) {
             LOGGER.debug("notify-send did not deliver the notification: {}", result);
             if (daemonPlays) {
-                play(notification.outcome(), event);
+                play(kind, event);
             }
         }
     }
@@ -58,10 +61,18 @@ public final class LinuxNotifier implements Notifier {
                 .isPresent();
     }
 
-    private void play(Outcome outcome, String event) {
+    private static String soundEvent(NotificationKind kind) {
+        return switch (kind) {
+            case SUCCESS -> "complete";
+            case FAILURE -> "dialog-error";
+            case SLOW -> "dialog-warning";
+        };
+    }
+
+    private void play(NotificationKind kind, String event) {
         boolean played = themeSound(event)
                 .map(file -> launch("canberra-gtk-play", "-i", event) || playFile(file))
-                .orElseGet(() -> bundled.file(outcome)
+                .orElseGet(() -> bundled.sound(kind)
                         .map(file -> playFile(file) || launch("aplay", "-q", file.toString()))
                         .orElse(false));
         if (!played) {
@@ -85,13 +96,26 @@ public final class LinuxNotifier implements Notifier {
         return runner.launch(List.of(command), Map.of());
     }
 
-    private static List<String> popup(Notification notification, String hint) {
-        boolean success = notification.outcome() == Outcome.SUCCESS;
+    private String icon(NotificationKind kind) {
+        List<String> names = switch (kind) {
+            case SUCCESS -> List.of("emblem-default", "emblem-success", "emblem-ok");
+            case FAILURE -> List.of("dialog-error");
+            case SLOW -> List.of("dialog-warning");
+        };
+        return names.stream()
+                .filter(icons::provides)
+                .findFirst()
+                .or(() -> bundled.icon(kind).map(Path::toString))
+                .orElse(names.get(0));
+    }
+
+    private List<String> popup(Notification notification, String hint) {
+        boolean failure = notification.kind() == NotificationKind.FAILURE;
         return List.of(
                 "notify-send",
                 "--app-name=Maven",
-                "--urgency=" + (success ? "normal" : "critical"),
-                "--icon=" + (success ? "dialog-information" : "dialog-error"),
+                "--urgency=" + (failure ? "critical" : "normal"),
+                "--icon=" + icon(notification.kind()),
                 "--hint=" + hint,
                 "--",
                 notification.title(),

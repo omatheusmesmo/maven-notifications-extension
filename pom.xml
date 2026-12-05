@@ -10,6 +10,9 @@
   <packaging>jar</packaging>
 
   <name>mvn-ding</name>
+  <description>Desktop notifications with sound when your Maven build ends, as a local-only core extension.</description>
+  <url>https://github.com/omatheusmesmo/mvn-ding</url>
+  <inceptionYear>2026</inceptionYear>
 
   <licenses>
     <license>
@@ -18,6 +21,27 @@
       <distribution>repo</distribution>
     </license>
   </licenses>
+
+  <developers>
+    <developer>
+      <id>omatheusmesmo</id>
+      <name>Matheus Oliveira</name>
+      <email>hi@omatheusmesmo.dev</email>
+      <url>https://github.com/omatheusmesmo</url>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/omatheusmesmo/mvn-ding.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/omatheusmesmo/mvn-ding.git</developerConnection>
+    <url>https://github.com/omatheusmesmo/mvn-ding</url>
+    <tag>HEAD</tag>
+  </scm>
+
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/omatheusmesmo/mvn-ding/issues</url>
+  </issueManagement>
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -136,4 +160,78 @@
       </plugin>
     </plugins>
   </build>
+  <profiles>
+    <profile>
+      <id>release</id>
+      <properties>
+        <altDeploymentRepository>staging::file://${project.build.directory}/staging-deploy</altDeploymentRepository>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.4.0</version>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals>
+                  <goal>jar-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.12.0</version>
+            <executions>
+              <execution>
+                <id>attach-javadoc</id>
+                <goals>
+                  <goal>jar</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-deploy-plugin</artifactId>
+            <version>3.1.4</version>
+          </plugin>
+          <plugin>
+            <groupId>org.jreleaser</groupId>
+            <artifactId>jreleaser-maven-plugin</artifactId>
+            <version>1.27.0</version>
+            <configuration>
+              <jreleaser>
+                <signing>
+                  <pgp>
+                    <active>ALWAYS</active>
+                    <armored>true</armored>
+                  </pgp>
+                </signing>
+                <deploy>
+                  <maven>
+                    <mavenCentral>
+                      <sonatype>
+                        <active>RELEASE</active>
+                        <url>https://central.sonatype.com/api/v1/publisher</url>
+                        <namespace>dev.omatheusmesmo</namespace>
+                        <stage>UPLOAD</stage>
+                        <applyMavenCentralRules>true</applyMavenCentralRules>
+                        <stagingRepositories>
+                          <stagingRepository>target/staging-deploy</stagingRepository>
+                        </stagingRepositories>
+                      </sonatype>
+                    </mavenCentral>
+                  </maven>
+                </deploy>
+              </jreleaser>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

@@ -67,6 +67,10 @@ jobs:
           "$TARGET_MVN" --version
           "$BUILD_MVN" -B -ntp install -Dit.maven.home="$(dirname "$(dirname "$TARGET_MVN")")"
 
+      - name: Check that the release artifacts build
+        if: matrix.maven == '3.10.0' && matrix.java == '17'
+        run: '"$BUILD_MVN" -B -ntp -Prelease package -DskipTests'
+
       - name: Report the measured overhead
         if: always()
         run: |

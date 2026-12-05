@@ -1,0 +1,24 @@
+package dev.omatheusmesmo.mvn.ding;
+
+import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
+
+public record DingConfig(
+        DingMode mode,
+        boolean sound,
+        Optional<Duration> slowBuildThreshold,
+        Map<String, AgentPolicy> agentPolicies) {
+
+    public DingConfig {
+        agentPolicies = Map.copyOf(agentPolicies);
+    }
+
+    public static DingConfig defaults() {
+        return new DingConfig(DingMode.AUTO, true, Optional.empty(), Map.of());
+    }
+
+    public AgentPolicy policyFor(String agent) {
+        return agentPolicies.getOrDefault(agent, AgentPolicy.DESKTOP_OFF);
+    }
+}

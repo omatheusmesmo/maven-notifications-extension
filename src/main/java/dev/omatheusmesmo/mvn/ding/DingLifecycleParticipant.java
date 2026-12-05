@@ -1,0 +1,107 @@
+package dev.omatheusmesmo.mvn.ding;
+
+import java.io.File;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+import javax.inject.Named;
+import javax.inject.Singleton;
+
+import org.apache.maven.AbstractMavenLifecycleParticipant;
+import org.apache.maven.execution.MavenExecutionRequest;
+import org.apache.maven.execution.MavenSession;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+@Named
+@Singleton
+public class DingLifecycleParticipant extends AbstractMavenLifecycleParticipant {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(DingLifecycleParticipant.class);
+    private static final String CONFIGURATION_FILE = ".mvn/ding.properties";
+    private static final Duration NOTIFIER_TIMEOUT = Duration.ofSeconds(1);
+    private static final Duration DELIVERY_DEADLINE = NOTIFIER_TIMEOUT.plusMillis(200);
+
+    private BuildEventListener listener;
+
+    @Override
+    public void afterSessionStart(MavenSession session) {
+        listener = null;
+        safely(() -> attach(session.getRequest()));
+    }
+
+    @Override
+    public void afterSessionEnd(MavenSession session) {
+        safely(() -> finish(session.getResult().hasExceptions()));
+    }
+
+    /** Publishes the summary of a build that has not reported its end yet. Safe to call more than once. */
+    void finish(boolean failed) {
+        BuildEventListener current = listener;
+        listener = null;
+        if (current != null) {
+            safely(() -> current.complete(failed));
+        }
+    }
+
+    private void attach(MavenExecutionRequest request) {
+        long started = System.nanoTime();
+        Map<String, String> environment = System.getenv();
+        DingConfig config =
+                DingConfigLoader.load(configurationFile(request), environment, request.getUserProperties());
+        Optional<String> agent = AgentDetector.detect(environment);
+        DeliveryPlan plan = DeliveryPlan.of(config, agent);
+        LOGGER.debug("mvn-ding: agent {}, {}", agent.orElse("none"), plan);
+        if (plan.silent()) {
+            return;
+        }
+        EventAggregator aggregator =
+                new EventAggregator(System::nanoTime, config.slowBuildThreshold(), directoryName(request));
+        listener = new BuildEventListener(
+                request.getExecutionListener(), aggregator, summary -> publish(summary, plan));
+        request.setExecutionListener(listener);
+        LOGGER.debug("mvn-ding ready in {} microseconds", (System.nanoTime() - started) / 1000);
+    }
+
+    private static void publish(BuildSummary summary, DeliveryPlan plan) {
+        String operatingSystem = System.getProperty("os.name");
+        MessageFormatter formatter =
+                MessageFormatter.forSystem(operatingSystem, System.getProperty("sun.jnu.encoding"));
+        if (plan.terminal()) {
+            formatter.terminalLine(summary).ifPresent(line -> LOGGER.warn("{}", line));
+        }
+        if (plan.desktop()) {
+            DesktopNotifiers
+                    .forOperatingSystem(
+                            operatingSystem,
+                            new ProcessCommandRunner(NOTIFIER_TIMEOUT),
+                            plan.sound(),
+                            System.getenv(),
+                            System.getProperty("user.home"))
+                    .ifPresent(notifier -> new NotificationDispatcher(DELIVERY_DEADLINE)
+                            .dispatch(notifier, formatter.notification(summary)));
+        }
+    }
+
+    private static String directoryName(MavenExecutionRequest request) {
+        Path name = new File(request.getBaseDirectory()).getAbsoluteFile().toPath().normalize().getFileName();
+        return name == null ? "Maven" : name.toString();
+    }
+
+    private static Path configurationFile(MavenExecutionRequest request) {
+        File root = Objects.requireNonNullElseGet(
+                request.getMultiModuleProjectDirectory(), () -> new File(request.getBaseDirectory()));
+        return root.toPath().resolve(CONFIGURATION_FILE);
+    }
+
+    private static void safely(Runnable step) {
+        try {
+            step.run();
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.debug("mvn-ding disabled after an internal problem", e);
+        }
+    }
+}

@@ -1,0 +1,150 @@
+package dev.omatheusmesmo.mvn.ding;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class DingConfigLoaderTest {
+
+    @TempDir
+    Path directory;
+
+    @Test
+    void missingFileProducesDefaults() {
+        DingConfig config =
+                DingConfigLoader.load(directory.resolve("absent.properties"), Map.of(), new Properties());
+
+        assertEquals(DingConfig.defaults(), config);
+    }
+
+    @Test
+    void fileOverridesDefaults() throws IOException {
+        DingConfig config = load("ding.mode=off", Map.of(), new Properties());
+
+        assertEquals(DingMode.OFF, config.mode());
+    }
+
+    @Test
+    void environmentOverridesFile() throws IOException {
+        DingConfig config =
+                load("ding.mode=off", Map.of("MVN_DING_MODE", "on"), new Properties());
+
+        assertEquals(DingMode.ON, config.mode());
+    }
+
+    @Test
+    void commandLineOverridesEnvironmentAndFile() throws IOException {
+        DingConfig config = load(
+                "ding.mode=off",
+                Map.of("MVN_DING_MODE", "on"),
+                properties("ding.mode", "AUTO"));
+
+        assertEquals(DingMode.AUTO, config.mode());
+    }
+
+    @Test
+    void invalidModeFallsThroughToTheNextSource() throws IOException {
+        DingConfig config = load(
+                "ding.mode=off",
+                Map.of("MVN_DING_MODE", "loud"),
+                properties("ding.mode", " "));
+
+        assertEquals(DingMode.OFF, config.mode());
+    }
+
+    @Test
+    void invalidModeEverywhereResolvesToAuto() throws IOException {
+        DingConfig config = load("ding.mode=sometimes", Map.of(), new Properties());
+
+        assertEquals(DingMode.AUTO, config.mode());
+    }
+
+    @Test
+    void soundIsOnByDefaultAndFollowsPrecedence() throws IOException {
+        assertTrue(load("", Map.of(), new Properties()).sound());
+        assertFalse(load("ding.sound=off", Map.of(), new Properties()).sound());
+        assertTrue(load("ding.sound=off", Map.of("MVN_DING_SOUND", "on"), new Properties())
+                .sound());
+        assertFalse(load(
+                        "ding.sound=on",
+                        Map.of("MVN_DING_SOUND", "on"),
+                        properties("ding.sound", "off"))
+                .sound());
+    }
+
+    @Test
+    void thresholdIsReadAsIso8601() throws IOException {
+        DingConfig config = load("ding.slow-build-threshold=PT5M", Map.of(), new Properties());
+
+        assertEquals(Optional.of(Duration.ofMinutes(5)), config.slowBuildThreshold());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"5m", "soon", "PT0S", "PT-3S"})
+    void unusableThresholdIsIgnored(String value) throws IOException {
+        DingConfig config = load("ding.slow-build-threshold=" + value, Map.of(), new Properties());
+
+        assertTrue(config.slowBuildThreshold().isEmpty());
+    }
+
+    @Test
+    void agentPoliciesComeFromTheFileAndSkipInvalidOnes() throws IOException {
+        DingConfig config = load(
+                """
+                ding.agents.claude-code=desktop-off
+                ding.agents.opencode=on
+                ding.agents.codex=off
+                ding.agents.cursor=maybe
+                """,
+                Map.of(),
+                new Properties());
+
+        assertEquals(
+                Map.of(
+                        "claude-code", AgentPolicy.DESKTOP_OFF,
+                        "opencode", AgentPolicy.ON,
+                        "codex", AgentPolicy.OFF),
+                config.agentPolicies());
+        assertEquals(AgentPolicy.DESKTOP_OFF, config.policyFor("cursor"));
+    }
+
+    @Test
+    void malformedFileNeverFailsAndProducesDefaults() throws IOException {
+        DingConfig config = load("ding.mode=off\nbroken=\\uZZZZ", Map.of(), new Properties());
+
+        assertEquals(DingConfig.defaults(), config);
+    }
+
+    @Test
+    void fileWithInvalidEncodingProducesDefaults() throws IOException {
+        Path file = Files.write(directory.resolve("binary.properties"), new byte[] {(byte) 0xC3, (byte) 0x28});
+
+        assertEquals(DingConfig.defaults(), DingConfigLoader.load(file, Map.of(), new Properties()));
+    }
+
+    private DingConfig load(String content, Map<String, String> environment, Properties userProperties)
+            throws IOException {
+        Path file = Files.writeString(directory.resolve("ding.properties"), content, StandardCharsets.UTF_8);
+        return DingConfigLoader.load(file, environment, userProperties);
+    }
+
+    private static Properties properties(String key, String value) {
+        Properties properties = new Properties();
+        properties.setProperty(key, value);
+        return properties;
+    }
+}

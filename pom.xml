@@ -211,6 +211,23 @@
                     <armored>true</armored>
                   </pgp>
                 </signing>
+                <release>
+                  <github>
+                    <enabled>true</enabled>
+                    <owner>omatheusmesmo</owner>
+                    <name>mvn-ding</name>
+                    <branch>main</branch>
+                    <releaseName>{{tagName}}</releaseName>
+                    <skipTag>true</skipTag>
+                    <uploadAssets>NEVER</uploadAssets>
+                    <releaseNotes>
+                      <enabled>true</enabled>
+                    </releaseNotes>
+                    <changelog>
+                      <enabled>false</enabled>
+                    </changelog>
+                  </github>
+                </release>
                 <deploy>
                   <maven>
                     <mavenCentral>

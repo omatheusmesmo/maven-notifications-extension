@@ -6,7 +6,7 @@ Verify whether a Maven 3 core extension compiled against `maven-core:3.10.2` sti
 
 ## Environment
 
-- Extension artifact: `com.github.omatheusmesmo:mvn-notifier-spike:0.1.0-SNAPSHOT`, compiled with release 17 against `maven-core:3.10.2` (provided) and `javax.inject:1` (provided).
+- Extension artifact: `com.github.omatheusmesmo:mvn-ding-spike:0.1.0-SNAPSHOT`, compiled with release 17 against `maven-core:3.10.2` (provided) and `javax.inject:1` (provided).
 - Component discovery: `sisu-maven-plugin:1.1.2` generates `META-INF/sisu/javax.inject.Named`. The index contains `SpikeLifecycleParticipant` and `SpikeExecutionListener`.
 - Fixture: `fixture/pom.xml` with `fixture/.mvn/extensions.xml` using the core extension descriptor namespace `http://maven.apache.org/EXTENSIONS/1.2.0` (schema 1.2.0).
 - Maven 3: `Apache Maven 3.10.0 (c43a36b8d67be7e0805a411bc0898af1a51f5472)`.

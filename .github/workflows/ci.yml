@@ -18,7 +18,7 @@ env:
 
 jobs:
   build:
-    name: Maven ${{ matrix.maven }}
+    name: Maven ${{ matrix.maven }}, Java ${{ matrix.java }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -26,9 +26,15 @@ jobs:
       matrix:
         include:
           - maven: "3.10.0"
+            java: "21"
+            series: "3"
+            sha512: "908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa"
+          - maven: "3.10.0"
+            java: "25"
             series: "3"
             sha512: "908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa"
           - maven: "4.0.0-rc-7"
+            java: "21"
             series: "4"
             sha512: "17b886c0ffb7ec225e514afa8179b3143d855d196cfbb4607ece6272a9b4f51501a389438ab6841b393a4b1391a1b714f07f450daba1951f53f732b400338184"
     steps:
@@ -37,7 +43,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "25"
+          java-version: ${{ matrix.java }}
           cache: maven
 
       - name: Install Maven distributions

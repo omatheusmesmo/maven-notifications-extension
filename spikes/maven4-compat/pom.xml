@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>com.github.omatheusmesmo</groupId>
-  <artifactId>maven-notifications-extension-spike</artifactId>
+  <artifactId>mvn-notifier-spike</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <packaging>jar</packaging>
   <name>Maven 4 compatibility spike extension</name>

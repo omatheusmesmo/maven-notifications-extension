@@ -42,7 +42,7 @@ final class MavenFixture {
                 <extensions>
                   <extension>
                     <groupId>dev.omatheusmesmo</groupId>
-                    <artifactId>maven-notifications-extension</artifactId>
+                    <artifactId>mvn-notifier</artifactId>
                     <version>%s</version>
                   </extension>
                 </extensions>

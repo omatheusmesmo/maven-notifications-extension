@@ -108,7 +108,7 @@ class NotificationsIT {
 
         fixture.build(Map.of(), "validate");
 
-        assertTrue(fixture.awaitToolCall("maven-notifications-extension/success.wav"), fixture.toolCalls());
+        assertTrue(fixture.awaitToolCall("mvn-notifier/success.wav"), fixture.toolCalls());
     }
 
     @Test

@@ -56,11 +56,11 @@ jobs:
           echo "BUILD_MVN=$RUNNER_TEMP/apache-maven-$BUILD_MAVEN_VERSION/bin/mvn" >> "$GITHUB_ENV"
           echo "TARGET_MVN=$RUNNER_TEMP/apache-maven-${{ matrix.maven }}/bin/mvn" >> "$GITHUB_ENV"
 
-      - name: Build and install the extension
-        run: '"$BUILD_MVN" -B -ntp install'
+      - name: Build, test and install the extension
+        run: |
+          "$TARGET_MVN" --version
+          "$BUILD_MVN" -B -ntp install -Dit.maven.home="$(dirname "$(dirname "$TARGET_MVN")")"
 
       - name: Load the extension in the fixture project
         working-directory: docs/fixture
-        run: |
-          "$TARGET_MVN" --version
-          "$TARGET_MVN" -B -ntp validate
+        run: '"$TARGET_MVN" -B -ntp validate'

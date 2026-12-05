@@ -1,21 +1,93 @@
 package dev.omatheusmesmo.maven.notifications;
 
+import java.io.File;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
 import javax.inject.Named;
 import javax.inject.Singleton;
 
 import org.apache.maven.AbstractMavenLifecycleParticipant;
-import org.apache.maven.MavenExecutionException;
+import org.apache.maven.execution.MavenExecutionRequest;
 import org.apache.maven.execution.MavenSession;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Named
 @Singleton
 public class NotificationsLifecycleParticipant extends AbstractMavenLifecycleParticipant {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(NotificationsLifecycleParticipant.class);
+    private static final String CONFIGURATION_FILE = ".mvn/notifications.properties";
+    private static final Duration NOTIFIER_TIMEOUT = Duration.ofSeconds(1);
+    private static final Duration DELIVERY_DEADLINE = NOTIFIER_TIMEOUT.plusMillis(200);
+
+    private BuildEventListener listener;
+
     @Override
-    public void afterSessionStart(MavenSession session) throws MavenExecutionException {
+    public void afterSessionStart(MavenSession session) {
+        listener = null;
+        safely(() -> attach(session.getRequest()));
     }
 
     @Override
-    public void afterSessionEnd(MavenSession session) throws MavenExecutionException {
+    public void afterSessionEnd(MavenSession session) {
+        safely(() -> finish(session.getResult().hasExceptions()));
+    }
+
+    /** Publishes the summary of a build that has not reported its end yet. Safe to call more than once. */
+    void finish(boolean failed) {
+        BuildEventListener current = listener;
+        listener = null;
+        if (current != null) {
+            safely(() -> current.complete(failed));
+        }
+    }
+
+    private void attach(MavenExecutionRequest request) {
+        Map<String, String> environment = System.getenv();
+        NotificationConfig config =
+                NotificationConfigLoader.load(configurationFile(request), environment, request.getUserProperties());
+        Optional<String> agent = AgentDetector.detect(environment);
+        DeliveryPlan plan = DeliveryPlan.of(config, agent);
+        LOGGER.debug("Notifications: agent {}, {}", agent.orElse("none"), plan);
+        if (plan.silent()) {
+            return;
+        }
+        EventAggregator aggregator = new EventAggregator(System::nanoTime, config.slowBuildThreshold());
+        listener = new BuildEventListener(
+                request.getExecutionListener(), aggregator, summary -> publish(summary, plan));
+        request.setExecutionListener(listener);
+    }
+
+    private static void publish(BuildSummary summary, DeliveryPlan plan) {
+        MessageFormatter formatter = new MessageFormatter();
+        if (plan.terminal()) {
+            formatter.terminalLine(summary).ifPresent(line -> LOGGER.warn("{}", line));
+        }
+        if (plan.desktop()) {
+            DesktopNotifiers
+                    .forOperatingSystem(
+                            System.getProperty("os.name"), new ProcessCommandRunner(NOTIFIER_TIMEOUT), plan.sound())
+                    .ifPresent(notifier -> new NotificationDispatcher(DELIVERY_DEADLINE)
+                            .dispatch(notifier, formatter.notification(summary)));
+        }
+    }
+
+    private static Path configurationFile(MavenExecutionRequest request) {
+        File root = Objects.requireNonNullElseGet(
+                request.getMultiModuleProjectDirectory(), () -> new File(request.getBaseDirectory()));
+        return root.toPath().resolve(CONFIGURATION_FILE);
+    }
+
+    private static void safely(Runnable step) {
+        try {
+            step.run();
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.debug("Notifications disabled after an internal problem", e);
+        }
     }
 }

@@ -10,9 +10,21 @@ Desktop notifications with sound when a Maven build ends. `mvn-ding` is a local 
 
 ## Install
 
-### Recommended: Maven `lib/ext`
+### Recommended: install for your Maven user
 
-Download the `mvn-ding` jar and its runtime dependencies from a release, then place them in Maven's `lib/ext` directory. Maven loads extensions there with about 12 ms median startup overhead in our CI benchmark. The jar is not shaded, so include its runtime dependencies too.
+Maven 3.10 and later loads core extensions from `~/.m2/extensions.xml` for every build. Add this once:
+
+```xml
+<extensions>
+  <extension>
+    <groupId>dev.omatheusmesmo</groupId>
+    <artifactId>mvn-ding</artifactId>
+    <version>0.1.0</version>
+  </extension>
+</extensions>
+```
+
+Maven resolves mvn-ding and its dependencies from Maven Central on the first build. It then applies to all your projects. This is the easiest option for an individual user; it adds about 130–190 ms median startup overhead in our Maven 3.10 CI benchmark.
 
 ### Per project: `.mvn/extensions.xml`
 
@@ -28,18 +40,23 @@ Add this to the project (or multi-module root):
 </extensions>
 ```
 
-Maven resolves the artifact and dependencies. This method has higher startup overhead: approximately 130–190 ms median in our Maven 3.10 CI benchmark. It also requires repository access the first time Maven resolves the extension.
+Maven resolves the artifact and dependencies on the first build. This setting travels with the project so the whole team gets the extension. It adds about 130–190 ms median startup overhead in our Maven 3.10 CI benchmark.
 
-### Manual or command-line installation
+### Per Maven installation: `conf/extensions.xml`
 
-Download a release jar and its runtime dependencies, then copy them into Maven's `lib/ext`:
+Maven also reads `conf/extensions.xml` from its installation directory. Put the same XML snippet there to enable the extension for every user of that Maven installation.
+
+### Advanced: `lib/ext`
+
+For older Maven versions or to minimize startup overhead, copy the release jar and all runtime dependencies into Maven's `lib/ext`. This has about 12 ms median startup overhead in our CI benchmark. The mvn-ding jar is not shaded, so it needs its dependencies alongside it.
+
+For one-off command-line use, Maven supports `maven.ext.class.path`:
 
 ```sh
-cp mvn-ding-0.1.0.jar "$MAVEN_HOME/lib/ext/"
-cp dependency-*.jar "$MAVEN_HOME/lib/ext/"
+mvn -Dmaven.ext.class.path=/path/to/mvn-ding-0.1.0.jar validate
 ```
 
-For a one-off test, use a temporary Maven home with the same files under `lib/ext`, then run Maven with that installation's `bin/mvn`. Do not put the extension jar alone in `lib/ext`; Maven core extensions need their runtime dependencies available there.
+This option does not resolve dependencies from Maven Central; provide the extension's runtime dependencies on the class path too.
 
 ## Configuration
 
@@ -57,8 +74,11 @@ ding.agents.codex=desktop-off
 | `ding.mode` | `auto`, `on`, `off` | `auto` | `MVN_DING_MODE` |
 | `ding.sound` | `on`, `off` | `on` | `MVN_DING_SOUND` |
 | `ding.slow-build-threshold` | Positive ISO-8601 duration, such as `PT2M` | Disabled | `MVN_DING_SLOW_BUILD_THRESHOLD` |
+| `ding.agents.<name>` | `on`, `off`, `desktop-off` | `desktop-off` for a detected agent | None; configure in `.mvn/ding.properties` |
 
-In `auto` mode, builds outside a detected agent receive desktop notifications and sounds. Detected agents default to `desktop-off`: only failure and slow-build terminal lines are printed. Configure an agent with `ding.agents.<name>` using `on`, `off`, or `desktop-off`. `on` enables desktop notifications; `off` suppresses all output; `desktop-off` suppresses desktop delivery while retaining terminal messages for failures and slow builds. `ding.mode=on` and `ding.mode=off` override agent policy.
+Settings take precedence in this order: Maven user properties (`-Dding.*`), environment variables, then `.mvn/ding.properties`. Agent policy keys are read from `.mvn/ding.properties` only. Invalid values are ignored.
+
+In `auto` mode, builds outside a detected agent receive desktop notifications and sounds. Detected agents default to `desktop-off`: desktop delivery is disabled, while failure and slow-build terminal lines remain enabled. Set `ding.agents.<name>=on` to enable desktop notifications for that agent, or `off` to silence all output. `ding.mode=on` and `ding.mode=off` override agent policy.
 
 Recognized agent names and markers include: `kilo` (`KILO`, `KILOCODE_VERSION`), `claude-code` (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`), `opencode` (`OPENCODE`, `OPENCODE_SESSION_ID`), `codex` (`CODEX_THREAD_ID`, `CODEX_SESSION_ID`, `CODEX_CI`), `cursor` (`CURSOR_AGENT`, `CURSOR_CONVERSATION_ID`), `gemini-cli` (`GEMINI_CLI`), and `copilot-cli` (`COPILOT_CLI`). Generic `AI_AGENT` and `AGENT` markers are also recognized when their value names a supported agent.
 

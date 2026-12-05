@@ -5,7 +5,8 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: read
 
 concurrency:
   group: release
@@ -61,3 +62,8 @@ jobs:
           JRELEASER_MAVENCENTRAL_USERNAME: ${{ secrets.JRELEASER_MAVENCENTRAL_USERNAME }}
           JRELEASER_MAVENCENTRAL_PASSWORD: ${{ secrets.JRELEASER_MAVENCENTRAL_PASSWORD }}
         run: mvn -B -ntp -Prelease jreleaser:deploy
+
+      - name: Create GitHub Release with generated notes
+        env:
+          JRELEASER_GITHUB_TOKEN: ${{ github.token }}
+        run: mvn -B -ntp -Prelease jreleaser:release

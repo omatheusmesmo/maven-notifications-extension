@@ -1,0 +1,162 @@
+package dev.omatheusmesmo.maven.notifications;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+@EnabledOnOs(OS.LINUX)
+class NotificationsIT {
+
+    private static final Map<String, String> AGENT = Map.of("CLAUDECODE", "1");
+
+    @TempDir
+    Path directory;
+
+    private MavenFixture fixture;
+
+    @BeforeEach
+    void createFixture() throws IOException {
+        fixture = new MavenFixture(directory);
+    }
+
+    @Test
+    void humanSuccessNotifiesTheDesktopAndPrintsNothing() throws Exception {
+        fixture.project();
+
+        MavenFixture.Run run = fixture.build(Map.of(), "validate");
+
+        assertEquals(0, run.exitCode(), run.output());
+        assertEquals(List.of(), run.pluginLines(), run.output());
+        assertTrue(fixture.popups().contains("Maven build succeeded"), fixture.toolCalls());
+        assertTrue(fixture.awaitToolCall("canberra-gtk-play -i complete"), fixture.toolCalls());
+    }
+
+    @Test
+    void successOutputIsIdenticalWithAndWithoutTheExtension() throws Exception {
+        fixture.project();
+        fixture.build(Map.of(), "validate");
+        MavenFixture.Run with = fixture.build(Map.of(), "validate");
+
+        fixture.removeExtension();
+        MavenFixture.Run without = fixture.build(Map.of(), "validate");
+
+        assertEquals(without.stableOutput(), with.stableOutput());
+    }
+
+    @Test
+    void humanFailurePrintsOneLineAndNotifiesTheDesktop() throws Exception {
+        fixture.brokenProject();
+
+        MavenFixture.Run run = fixture.build(Map.of(), "compile");
+
+        assertNotEquals(0, run.exitCode(), run.output());
+        assertEquals(1, run.pluginLines().size(), run.output());
+        assertTrue(run.pluginLines().getFirst().contains("broken (compiler:compile)"), run.output());
+        assertTrue(fixture.popups().contains("--urgency=critical"), fixture.toolCalls());
+        assertTrue(fixture.awaitToolCall("canberra-gtk-play -i dialog-error"), fixture.toolCalls());
+    }
+
+    @Test
+    void parallelReactorReportsTheFailedModule() throws Exception {
+        fixture.reactor("alpha", "beta", "gamma");
+
+        MavenFixture.Run run = fixture.build(Map.of(), "compile", "-T", "4", "--fail-at-end");
+
+        assertNotEquals(0, run.exitCode(), run.output());
+        assertEquals(1, run.pluginLines().size(), run.output());
+        assertTrue(fixture.popups().contains("broken (compiler:compile)"), fixture.toolCalls());
+        assertTrue(fixture.popups().contains("5 modules"), fixture.toolCalls());
+    }
+
+    @Test
+    void buildFailingBeforeAnyModuleStillNotifies() throws Exception {
+        fixture.unreadableProject();
+
+        MavenFixture.Run run = fixture.build(Map.of(), "validate");
+
+        assertNotEquals(0, run.exitCode(), run.output());
+        assertEquals(1, run.pluginLines().size(), run.output());
+        assertTrue(fixture.popups().contains("Maven build failed"), fixture.toolCalls());
+    }
+
+    @Test
+    void agentSuccessIsCompletelyQuiet() throws Exception {
+        fixture.project();
+
+        MavenFixture.Run run = fixture.build(AGENT, "validate");
+
+        assertEquals(0, run.exitCode(), run.output());
+        assertEquals(List.of(), run.pluginLines(), run.output());
+        assertEquals("", fixture.toolCalls());
+    }
+
+    @Test
+    void agentFailureKeepsOnlyTheTerminalLine() throws Exception {
+        fixture.brokenProject();
+
+        MavenFixture.Run run = fixture.build(AGENT, "compile");
+
+        assertNotEquals(0, run.exitCode(), run.output());
+        assertEquals(1, run.pluginLines().size(), run.output());
+        assertEquals("", fixture.toolCalls());
+    }
+
+    @Test
+    void environmentModeForcesTheDesktopBackOnUnderAnAgent() throws Exception {
+        fixture.project();
+
+        fixture.build(Map.of("CLAUDECODE", "1", "MVN_NOTIFICATIONS_MODE", "on"), "validate");
+
+        assertTrue(fixture.popups().contains("Maven build succeeded"), fixture.toolCalls());
+    }
+
+    @Test
+    void commandLineModeOffSilencesAFailure() throws Exception {
+        fixture.brokenProject();
+
+        MavenFixture.Run run = fixture.build(Map.of(), "compile", "-Dnotifications.mode=off");
+
+        assertNotEquals(0, run.exitCode(), run.output());
+        assertEquals(List.of(), run.pluginLines(), run.output());
+        assertEquals("", fixture.toolCalls());
+    }
+
+    @Test
+    void projectFileControlsAgentPolicySoundAndThreshold() throws Exception {
+        fixture.project();
+        fixture.configure("""
+                notifications.agents.claude-code=on
+                notifications.sound=off
+                notifications.slow-build-threshold=PT0.001S
+                """);
+
+        MavenFixture.Run run = fixture.build(AGENT, "validate");
+
+        assertEquals(0, run.exitCode(), run.output());
+        assertEquals(1, run.pluginLines().size(), run.output());
+        assertTrue(fixture.popups().contains("was slow"), fixture.toolCalls());
+        assertTrue(!fixture.toolCalls().contains("canberra-gtk-play"), fixture.toolCalls());
+    }
+
+    @Test
+    void failingNotificationToolLeavesTheBuildUntouched() throws Exception {
+        fixture.project();
+        fixture.breakNotificationTool();
+
+        MavenFixture.Run run = fixture.build(Map.of(), "validate");
+
+        assertEquals(0, run.exitCode(), run.output());
+        assertEquals(List.of(), run.pluginLines(), run.output());
+    }
+}

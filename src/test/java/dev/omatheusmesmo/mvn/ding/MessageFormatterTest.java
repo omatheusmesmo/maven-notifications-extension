@@ -1,0 +1,126 @@
+package dev.omatheusmesmo.mvn.ding;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+class MessageFormatterTest {
+
+    private final MessageFormatter formatter = new MessageFormatter(StandardCharsets.UTF_8);
+
+    @Test
+    void successNamesTheProjectAndPrintsNothing() {
+        BuildSummary summary = summary(Outcome.SUCCESS, null, 3, 0, List.of(), slowest("api", 4200));
+
+        Notification notification = formatter.notification(summary);
+
+        assertEquals(NotificationKind.SUCCESS, notification.kind());
+        assertEquals("\u2705 shop \u00B7 Build succeeded", notification.title());
+        assertEquals("12.5s \u00B7 3 modules \u00B7 slowest: api (4.2s)", notification.body());
+        assertTrue(formatter.terminalLine(summary).isEmpty());
+    }
+
+    @Test
+    void aSingleModuleBuildDoesNotRepeatItself() {
+        BuildSummary summary = summary(Outcome.SUCCESS, null, 1, 0, List.of(), slowest("shop", 12000));
+
+        assertEquals("12.5s", formatter.notification(summary).body());
+    }
+
+    @Test
+    void failureLeadsWithWhatFailedAndPrintsOneTerminalLine() {
+        BuildSummary summary = summary(Outcome.FAILURE, null, 3, 3,
+                List.of(
+                        new ModuleFailure("core", Optional.of("surefire:test"), true),
+                        new ModuleFailure("api", Optional.of("compiler:compile"), false),
+                        new ModuleFailure("web", Optional.empty(), false)),
+                Optional.empty());
+
+        Notification notification = formatter.notification(summary);
+
+        assertEquals("\u274C shop \u00B7 Build failed", notification.title());
+        assertEquals(
+                "core: tests failed (surefire:test)\napi: compilation failed (compiler:compile)\nweb: failed\n"
+                        + "after 12.5s \u00B7 3 modules",
+                notification.body());
+        assertEquals(
+                "[mvn-ding] shop: build failed after 12.5s: core (tests, surefire:test), api (compiler:compile), web",
+                formatter.terminalLine(summary).orElseThrow());
+    }
+
+    @Test
+    void longFailureListsAreShortened() {
+        List<ModuleFailure> failures = IntStream.range(0, 20)
+                .mapToObj(index -> new ModuleFailure("m" + index, Optional.empty(), false))
+                .toList();
+        BuildSummary summary = summary(Outcome.FAILURE, null, 40, 25, failures, Optional.empty());
+
+        String line = formatter.terminalLine(summary).orElseThrow();
+
+        assertTrue(line.endsWith(": m0, m1, m2 and 22 more"), line);
+        assertTrue(formatter.notification(summary).body().contains("m2: failed\nand 22 more\nafter"));
+    }
+
+    @Test
+    void slowSuccessShowsTheTimeAgainstTheLimit() {
+        BuildSummary summary =
+                summary(Outcome.SUCCESS, Duration.ofSeconds(10), 2, 0, List.of(), slowest("api", 9000));
+
+        Notification notification = formatter.notification(summary);
+
+        assertEquals(NotificationKind.SLOW, notification.kind());
+        assertEquals("\uD83D\uDC22 shop \u00B7 Slow build", notification.title());
+        assertEquals("12.5s (limit 10.0s) \u00B7 2 modules \u00B7 slowest: api (9.0s)", notification.body());
+        assertEquals(
+                "[mvn-ding] shop: build succeeded but was slow after 12.5s (limit 10.0s)",
+                formatter.terminalLine(summary).orElseThrow());
+    }
+
+    @Test
+    void failureOutranksSlowness() {
+        BuildSummary summary = summary(Outcome.FAILURE, Duration.ofSeconds(10), 1, 0, List.of(), Optional.empty());
+
+        assertEquals(NotificationKind.FAILURE, formatter.notification(summary).kind());
+        assertEquals("after 12.5s", formatter.notification(summary).body());
+        assertEquals("[mvn-ding] shop: build failed after 12.5s", formatter.terminalLine(summary).orElseThrow());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Linux, ANSI_X3.4-1968, false", "Linux, UTF-8, true", "Windows 11, Cp1252, true"})
+    void usesSymbolsOnlyWhereTheyArriveIntact(String system, String encoding, boolean decorated) {
+        Notification notification = MessageFormatter.forSystem(system, encoding)
+                .notification(summary(Outcome.SUCCESS, null, 2, 0, List.of(), Optional.empty()));
+
+        assertEquals(decorated ? "\u2705 shop \u00B7 Build succeeded" : "shop - Build succeeded", notification.title());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PT0.04S, 0.0s", "PT59.94S, 59.9s", "PT1M, 1m 0s", "PT12M5S, 12m 5s", "PT26H3M4S, 26h 3m 4s"})
+    void formatsDurations(Duration duration, String expected) {
+        assertEquals(expected, MessageFormatter.duration(duration));
+    }
+
+    private static Optional<ModuleTiming> slowest(String module, long millis) {
+        return Optional.of(new ModuleTiming(module, Duration.ofMillis(millis)));
+    }
+
+    private static BuildSummary summary(
+            Outcome outcome,
+            Duration exceeded,
+            int modules,
+            int failed,
+            List<ModuleFailure> failures,
+            Optional<ModuleTiming> slowest) {
+        return new BuildSummary("shop", outcome, Duration.ofMillis(12500), Optional.ofNullable(exceeded), modules,
+                failed, failures, slowest, 0, List.of());
+    }
+}

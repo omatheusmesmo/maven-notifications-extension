@@ -1,0 +1,138 @@
+package dev.omatheusmesmo.mvn.ding;
+
+import static dev.omatheusmesmo.mvn.ding.AgentDetector.CLAUDE_CODE;
+import static dev.omatheusmesmo.mvn.ding.AgentDetector.CODEX;
+import static dev.omatheusmesmo.mvn.ding.AgentDetector.COPILOT_CLI;
+import static dev.omatheusmesmo.mvn.ding.AgentDetector.CURSOR;
+import static dev.omatheusmesmo.mvn.ding.AgentDetector.GEMINI_CLI;
+import static dev.omatheusmesmo.mvn.ding.AgentDetector.KILO;
+import static dev.omatheusmesmo.mvn.ding.AgentDetector.OPENCODE;
+import static dev.omatheusmesmo.mvn.ding.AgentDetector.UNKNOWN;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Map;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class AgentDetectorTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"KILO", "KILOCODE_VERSION"})
+    void detectsKilo(String marker) {
+        assertEquals(KILO, AgentDetector.detect(Map.of(marker, "1")).orElseThrow());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"})
+    void detectsClaudeCode(String marker) {
+        assertEquals(CLAUDE_CODE, AgentDetector.detect(Map.of(marker, "cli")).orElseThrow());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OPENCODE", "OPENCODE_SESSION_ID"})
+    void detectsOpencode(String marker) {
+        assertEquals(OPENCODE, AgentDetector.detect(Map.of(marker, "1")).orElseThrow());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_CI"})
+    void detectsCodex(String marker) {
+        assertEquals(CODEX, AgentDetector.detect(Map.of(marker, "1")).orElseThrow());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CURSOR_AGENT", "CURSOR_CONVERSATION_ID"})
+    void detectsCursor(String marker) {
+        assertEquals(CURSOR, AgentDetector.detect(Map.of(marker, "1")).orElseThrow());
+    }
+
+    @Test
+    void detectsGeminiCli() {
+        assertEquals(GEMINI_CLI, AgentDetector.detect(Map.of("GEMINI_CLI", "1")).orElseThrow());
+    }
+
+    @Test
+    void detectsCopilotCli() {
+        assertEquals(COPILOT_CLI, AgentDetector.detect(Map.of("COPILOT_CLI", "1")).orElseThrow());
+    }
+
+    @Test
+    void detectsKiloBeforeOpencode() {
+        Map<String, String> environment = Map.of("OPENCODE", "1", "KILO", "1");
+
+        assertEquals(KILO, AgentDetector.detect(environment).orElseThrow());
+    }
+
+    @ParameterizedTest
+    @MethodSource("conflictingEnvironments")
+    void conflictingMarkersResolveToUnknown(Map<String, String> environment) {
+        assertEquals(UNKNOWN, AgentDetector.detect(environment).orElseThrow());
+    }
+
+    static Stream<Arguments> conflictingEnvironments() {
+        return Stream.of(
+                Arguments.of(Map.of("CLAUDECODE", "1", "CURSOR_AGENT", "1")),
+                Arguments.of(Map.of("OPENCODE", "1", "CODEX_THREAD_ID", "thread")),
+                Arguments.of(Map.of("KILO", "1", "CLAUDECODE", "1")),
+                Arguments.of(Map.of("KILO", "1", "OPENCODE", "1", "CURSOR_AGENT", "1")),
+                Arguments.of(Map.of("GEMINI_CLI", "1", "COPILOT_CLI", "1")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "kilo, kilo",
+            "CLAUDE-CODE, claude-code",
+            "opencode, opencode",
+            "codex, codex",
+            "cursor, cursor",
+            "gemini-cli, gemini-cli",
+            "copilot-cli, copilot-cli",
+            "something-else, unknown"
+    })
+    void genericMarkersMapToCanonicalNames(String value, String expected) {
+        assertEquals(expected, AgentDetector.detect(Map.of("AI_AGENT", value)).orElseThrow());
+        assertEquals(expected, AgentDetector.detect(Map.of("AGENT", value)).orElseThrow());
+    }
+
+    @Test
+    void versionedGenericValueResolvesToItsAgent() {
+        Map<String, String> environment = Map.of("AI_AGENT", "claude-code_2-1-337_agent");
+
+        assertEquals(CLAUDE_CODE, AgentDetector.detect(environment).orElseThrow());
+    }
+
+    @Test
+    void namelessGenericMarkerDoesNotHideANamedOne() {
+        Map<String, String> environment = Map.of("AGENT", "1", "AI_AGENT", OPENCODE);
+
+        assertEquals(OPENCODE, AgentDetector.detect(environment).orElseThrow());
+    }
+
+    @Test
+    void unrelatedVariablesSharingAPrefixAreIgnored() {
+        Map<String, String> environment = Map.of("GEMINI_API_KEY", "key", "OPENCODE_ZELLIJ_COOLDOWN_MS", "10", "SSH_AGENT_PID", "1");
+
+        assertTrue(AgentDetector.detect(environment).isEmpty());
+    }
+
+    @Test
+    void conflictingGenericMarkersResolveToUnknown() {
+        Map<String, String> environment = Map.of("AI_AGENT", KILO, "AGENT", OPENCODE);
+
+        assertEquals(UNKNOWN, AgentDetector.detect(environment).orElseThrow());
+    }
+
+    @Test
+    void noMarkerProducesNoDetection() {
+        assertTrue(AgentDetector.detect(Map.of()).isEmpty());
+        assertTrue(AgentDetector.detect(Map.of("PATH", "/usr/bin")).isEmpty());
+        assertTrue(AgentDetector.detect(Map.of("AI_AGENT", " ")).isEmpty());
+    }
+}

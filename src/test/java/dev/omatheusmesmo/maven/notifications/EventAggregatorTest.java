@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 
@@ -85,20 +86,21 @@ class EventAggregatorTest {
         assertEquals(500, summary.mojoCount());
         assertEquals(EventAggregator.MAX_FAILURES, summary.failures().size());
         assertEquals(EventAggregator.MAX_RECENT_MOJOS, summary.recentMojos().size());
-        assertEquals("module-499", summary.recentMojos().getLast().module());
+        assertEquals("module-499", Lists.last(summary.recentMojos()).module());
     }
 
     @Test
-    void countsEveryEventFromParallelModules() {
+    void countsEveryEventFromParallelModules() throws InterruptedException {
         EventAggregator aggregator = aggregator(Optional.empty());
-        try (ExecutorService threads = Executors.newFixedThreadPool(8)) {
-            IntStream.range(0, 400).forEach(index -> threads.execute(() -> {
-                String name = "module-" + index;
-                aggregator.moduleStarted(name);
-                aggregator.mojoFinished(name, name, "compiler:compile", false, false);
-                aggregator.moduleSucceeded(name, name);
-            }));
-        }
+        ExecutorService threads = Executors.newFixedThreadPool(8);
+        IntStream.range(0, 400).forEach(index -> threads.execute(() -> {
+            String name = "module-" + index;
+            aggregator.moduleStarted(name);
+            aggregator.mojoFinished(name, name, "compiler:compile", false, false);
+            aggregator.moduleSucceeded(name, name);
+        }));
+        threads.shutdown();
+        assertTrue(threads.awaitTermination(30, TimeUnit.SECONDS));
 
         BuildSummary summary = aggregator.summarize(false);
 

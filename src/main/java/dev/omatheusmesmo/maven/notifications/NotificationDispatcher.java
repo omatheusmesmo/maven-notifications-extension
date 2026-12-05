@@ -1,6 +1,7 @@
 package dev.omatheusmesmo.maven.notifications;
 
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,11 +18,12 @@ public final class NotificationDispatcher {
 
     /** Delivers on a daemon thread and waits at most until the deadline. It never propagates a delivery failure. */
     public void dispatch(Notifier notifier, Notification notification) {
-        Thread delivery = Thread.ofVirtual()
-                .name("maven-notification")
-                .start(() -> deliver(notifier, notification));
+        Thread delivery = new Thread(() -> deliver(notifier, notification), "maven-notification");
+        delivery.setDaemon(true);
+        delivery.start();
         try {
-            if (!delivery.join(deadline)) {
+            TimeUnit.NANOSECONDS.timedJoin(delivery, deadline.toNanos());
+            if (delivery.isAlive()) {
                 LOGGER.debug("Notification still pending after {}", deadline);
             }
         } catch (InterruptedException e) {

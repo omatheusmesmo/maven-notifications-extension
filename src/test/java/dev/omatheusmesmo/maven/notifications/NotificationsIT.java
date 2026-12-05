@@ -62,7 +62,7 @@ class NotificationsIT {
 
         assertNotEquals(0, run.exitCode(), run.output());
         assertEquals(1, run.pluginLines().size(), run.output());
-        assertTrue(run.pluginLines().getFirst().contains("broken (compiler:compile)"), run.output());
+        assertTrue(run.pluginLines().get(0).contains("broken (compiler:compile)"), run.output());
         assertTrue(fixture.popups().contains("--urgency=critical"), fixture.toolCalls());
         assertTrue(fixture.awaitToolCall("canberra-gtk-play -i dialog-error"), fixture.toolCalls());
     }

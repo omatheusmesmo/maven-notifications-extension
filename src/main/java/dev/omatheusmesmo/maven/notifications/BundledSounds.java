@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory;
 public final class BundledSounds {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(BundledSounds.class);
-    private static final String APPLICATION = "mvn-notifier";
+    private static final String APPLICATION = "mvn-ding";
 
     private final Path directory;
 

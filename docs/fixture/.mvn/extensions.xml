@@ -2,7 +2,7 @@
 <extensions>
   <extension>
     <groupId>dev.omatheusmesmo</groupId>
-    <artifactId>mvn-notifier</artifactId>
+    <artifactId>mvn-ding</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </extension>
 </extensions>

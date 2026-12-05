@@ -71,7 +71,11 @@ public class NotificationsLifecycleParticipant extends AbstractMavenLifecyclePar
         if (plan.desktop()) {
             DesktopNotifiers
                     .forOperatingSystem(
-                            System.getProperty("os.name"), new ProcessCommandRunner(NOTIFIER_TIMEOUT), plan.sound())
+                            System.getProperty("os.name"),
+                            new ProcessCommandRunner(NOTIFIER_TIMEOUT),
+                            plan.sound(),
+                            System.getenv(),
+                            System.getProperty("user.home"))
                     .ifPresent(notifier -> new NotificationDispatcher(DELIVERY_DEADLINE)
                             .dispatch(notifier, formatter.notification(summary)));
         }

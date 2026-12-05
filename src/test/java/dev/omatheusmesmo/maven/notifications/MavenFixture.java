@@ -19,19 +19,25 @@ import java.util.stream.Collectors;
 final class MavenFixture {
 
     private static final Duration BUILD_TIMEOUT = Duration.ofMinutes(5);
-    private static final List<String> TOOLS = List.of("notify-send", "canberra-gtk-play", "pw-play", "paplay");
+    private static final List<String> TOOLS = List.of("notify-send", "canberra-gtk-play", "pw-play", "paplay", "aplay");
 
     private final Path project;
     private final Path tools;
     private final Path calls;
+    private final Path share;
+    private final Path cache;
 
     MavenFixture(Path directory) throws IOException {
         project = Files.createDirectories(directory.resolve("project"));
         tools = Files.createDirectories(directory.resolve("tools"));
         calls = directory.resolve("calls.log");
+        share = directory.resolve("share");
+        cache = directory.resolve("cache");
         for (String tool : TOOLS) {
             script(tool, "echo \"" + tool + " $*\" >> '" + calls + "'");
         }
+        daemonCapabilities("'body'");
+        installSystemSounds();
         write(".mvn/extensions.xml", """
                 <extensions>
                   <extension>
@@ -41,6 +47,20 @@ final class MavenFixture {
                   </extension>
                 </extensions>
                 """.formatted(required("it.version")));
+    }
+
+    void daemonCapabilities(String capabilities) throws IOException {
+        script("gdbus", "echo \"([" + capabilities + "],)\"");
+    }
+
+    void removeSystemSounds() throws IOException {
+        Files.delete(share.resolve("sounds/freedesktop/stereo/complete.oga"));
+    }
+
+    private void installSystemSounds() throws IOException {
+        Path sounds = Files.createDirectories(share.resolve("sounds/freedesktop/stereo"));
+        Files.createFile(sounds.resolve("complete.oga"));
+        Files.createFile(sounds.resolve("dialog-error.oga"));
     }
 
     void project() throws IOException {
@@ -100,6 +120,8 @@ final class MavenFixture {
         builder.environment().put("PATH", tools + ":/usr/bin:/bin");
         builder.environment().put("HOME", System.getProperty("user.home"));
         builder.environment().put("JAVA_HOME", System.getProperty("java.home"));
+        builder.environment().put("XDG_DATA_DIRS", share.toString());
+        builder.environment().put("XDG_CACHE_HOME", cache.toString());
         builder.environment().putAll(variables);
         long started = System.nanoTime();
         Process process = builder.start();

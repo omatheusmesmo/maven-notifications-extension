@@ -48,6 +48,7 @@ public class NotificationsLifecycleParticipant extends AbstractMavenLifecyclePar
     }
 
     private void attach(MavenExecutionRequest request) {
+        long started = System.nanoTime();
         Map<String, String> environment = System.getenv();
         NotificationConfig config =
                 NotificationConfigLoader.load(configurationFile(request), environment, request.getUserProperties());
@@ -61,6 +62,7 @@ public class NotificationsLifecycleParticipant extends AbstractMavenLifecyclePar
         listener = new BuildEventListener(
                 request.getExecutionListener(), aggregator, summary -> publish(summary, plan));
         request.setExecutionListener(listener);
+        LOGGER.debug("Notifications ready in {} microseconds", (System.nanoTime() - started) / 1000);
     }
 
     private static void publish(BuildSummary summary, DeliveryPlan plan) {

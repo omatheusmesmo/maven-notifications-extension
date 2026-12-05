@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * A throwaway project built by a real Maven process with a cleared environment, so markers exported by the shell
@@ -18,6 +19,7 @@ import java.util.stream.Collectors;
  */
 final class MavenFixture {
 
+    private static final String EXTENSIONS = ".mvn/extensions.xml";
     private static final Duration BUILD_TIMEOUT = Duration.ofMinutes(5);
     private static final List<String> TOOLS = List.of("notify-send", "canberra-gtk-play", "pw-play", "paplay", "aplay");
 
@@ -38,15 +40,23 @@ final class MavenFixture {
         }
         daemonCapabilities("'body'");
         installSystemSounds();
-        write(".mvn/extensions.xml", """
+        addExtension();
+    }
+
+    void addExtension() throws IOException {
+        declareExtension("dev.omatheusmesmo", "mvn-ding", required("it.version"));
+    }
+
+    void declareExtension(String group, String artifact, String version) throws IOException {
+        write(EXTENSIONS, """
                 <extensions>
                   <extension>
-                    <groupId>dev.omatheusmesmo</groupId>
-                    <artifactId>mvn-ding</artifactId>
+                    <groupId>%s</groupId>
+                    <artifactId>%s</artifactId>
                     <version>%s</version>
                   </extension>
                 </extensions>
-                """.formatted(required("it.version")));
+                """.formatted(group, artifact, version));
     }
 
     void daemonCapabilities(String capabilities) throws IOException {
@@ -65,6 +75,36 @@ final class MavenFixture {
 
     void project() throws IOException {
         write("pom.xml", pom("sample", "jar", ""));
+    }
+
+    /** A reactor that runs several cheap mojos, so build events reach the extension in numbers. */
+    void benchmarkReactor(List<String> modules, int mojosPerProject) throws IOException {
+        String declared = modules.stream()
+                .map(module -> "<module>" + module + "</module>")
+                .collect(Collectors.joining());
+        String executions = IntStream.range(0, mojosPerProject)
+                .mapToObj(index -> """
+                        <execution>
+                          <id>step-%d</id>
+                          <phase>validate</phase>
+                          <goals><goal>run</goal></goals>
+                        </execution>
+                        """.formatted(index))
+                .collect(Collectors.joining());
+        write("pom.xml", pom("parent", "pom", "<modules>" + declared + "</modules>"));
+        for (String module : modules) {
+            write(module + "/pom.xml", pom(module, "pom", """
+                    <build>
+                      <plugins>
+                        <plugin>
+                          <artifactId>maven-antrun-plugin</artifactId>
+                          <version>3.1.0</version>
+                          <executions>%s</executions>
+                        </plugin>
+                      </plugins>
+                    </build>
+                    """.formatted(executions)));
+        }
     }
 
     void brokenProject() throws IOException {
@@ -94,7 +134,7 @@ final class MavenFixture {
     }
 
     void removeExtension() throws IOException {
-        Files.delete(project.resolve(".mvn/extensions.xml"));
+        Files.deleteIfExists(project.resolve(EXTENSIONS));
     }
 
     void breakNotificationTool() throws IOException {
@@ -102,8 +142,13 @@ final class MavenFixture {
     }
 
     Run build(Map<String, String> variables, String... arguments) throws IOException, InterruptedException {
+        return buildWith(Path.of(required("it.maven.home")), variables, arguments);
+    }
+
+    Run buildWith(Path mavenHome, Map<String, String> variables, String... arguments)
+            throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of(
-                Path.of(required("it.maven.home"), "bin", "mvn").toString(),
+                mavenHome.resolve("bin/mvn").toString(),
                 "--batch-mode",
                 "--no-transfer-progress",
                 "-Dstyle.color=never",
@@ -177,26 +222,31 @@ final class MavenFixture {
                     <maven.compiler.release>25</maven.compiler.release>
                     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
                   </properties>
-                  <build>
-                    <pluginManagement>
-                      <plugins>
-                        <plugin>
-                          <artifactId>maven-resources-plugin</artifactId>
-                          <version>3.3.1</version>
-                        </plugin>
-                        <plugin>
-                          <artifactId>maven-compiler-plugin</artifactId>
-                          <version>3.14.1</version>
-                        </plugin>
-                      </plugins>
-                    </pluginManagement>
-                  </build>
                   %s
                 </project>
-                """.formatted(artifact, packaging, extra);
+                """.formatted(artifact, packaging, extra.startsWith("<build>") ? extra : managedPlugins() + extra);
     }
 
-    private static String required(String property) {
+    private static String managedPlugins() {
+        return """
+                <build>
+                  <pluginManagement>
+                    <plugins>
+                      <plugin>
+                        <artifactId>maven-resources-plugin</artifactId>
+                        <version>3.3.1</version>
+                      </plugin>
+                      <plugin>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <version>3.14.1</version>
+                      </plugin>
+                    </plugins>
+                  </pluginManagement>
+                </build>
+                """;
+    }
+
+    static String required(String property) {
         String value = System.getProperty(property);
         if (value == null) {
             throw new IllegalStateException("Missing system property " + property + "; run the tests through mvn verify");
